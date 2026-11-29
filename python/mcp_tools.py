@@ -44,17 +44,19 @@ TOOLS = {item["name"]: item for item in (
 
 HOOK_EVENTS = {
     "hook_prompt": "UserPromptSubmit",
+    "hook_stop": "Stop",
     "hook_before_edit": "PreToolUse",
     "hook_after_edit": "PostToolUse",
 }
 HOOK_ARGUMENT = {"type": "string", "maxLength": 2 * 1024 * 1024}
 for name, description in (
-    ("hook_prompt", "Reset the prompt baseline and return Vim workspace context."),
+    ("hook_prompt", "Return Vim workspace context and reset the diff baseline after Stop."),
+    ("hook_stop", "Arm the diff baseline reset for the next prompt."),
     ("hook_before_edit", "Check Vim buffers and capture a pre-edit snapshot."),
     ("hook_after_edit", "Refresh Vim buffers and record a completed edit."),
 ):
     fields = {"provider": PATH, "session_id": PATH}
-    if name != "hook_prompt":
+    if name in ("hook_before_edit", "hook_after_edit"):
         fields.update(cwd=PATH, tool_use_id=PATH, patch=HOOK_ARGUMENT, file_path=PATH)
     TOOLS[name] = tool(name, description, fields, ("provider", "session_id"))
 
@@ -119,7 +121,7 @@ def rpc(message, dispatch):
             if provider not in ("codex", "claude"):
                 return error(-32602, "Unknown hook provider")
             payload = dict(arguments)
-            if name != "hook_prompt":
+            if name in ("hook_before_edit", "hook_after_edit"):
                 field = "patch" if provider == "codex" else "file_path"
                 if field not in arguments or "cwd" not in arguments or "tool_use_id" not in arguments:
                     return error(-32602, "Missing edit hook arguments")

@@ -33,6 +33,9 @@ def targets(provider, payload):
 def run(event, payload, dispatch):
     provider = payload["provider"]
     session = provider + ":" + str(payload.get("session_id") or "default")
+    if event == "Stop":
+        dispatch({"op": "stop", "session": session})
+        return
     if event == "UserPromptSubmit":
         snapshot = dispatch({"op": "prompt", "session": session})
         if not snapshot.get("ok"):

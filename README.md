@@ -37,8 +37,9 @@ such as `C:/work/file.txt` in arguments that the native agent treats as paths.
 
 The hook plugin installs both pre- and post-edit hooks.
 Pre-edit checks block direct edits when a Vim buffer contains unsaved work and
-ask the agent to wait for your decision. The prompt hook resets the diff
-baseline. The first successful pre-edit check for each file captures its
+ask the agent to wait for your decision. The first prompt after Stop resets
+the diff baseline. Follow-ups delivered during the same turn share the baseline.
+The first successful pre-edit check for each file captures its
 disk contents for the cumulative diff shown after each edit.
 
 Use `:VbioChanges` to review changed regions across files, or `:VbioNext` and

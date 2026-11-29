@@ -578,25 +578,36 @@ class ChangeTests(unittest.TestCase):
 
                 session = ready.read_text().strip()
 
-                def hook(event, path, key):
+                def hook(event, path=None, key="", agent_session="test"):
                     paths = path if isinstance(path, list) else [path]
                     tool = ({"file_path": str(path)} if provider == "claude" else
                             {"command": "*** Begin Patch\n" + "".join(
                                 "*** Update File: " + str(item) + "\n" for item in paths)
                              + "*** End Patch"})
-                    names = {"UserPromptSubmit": "hook_prompt", "PreToolUse": "hook_before_edit",
+                    names = {"UserPromptSubmit": "hook_prompt", "Stop": "hook_stop",
+                             "PreToolUse": "hook_before_edit",
                              "PostToolUse": "hook_after_edit"}
-                    request = {"op": names[event], "provider": provider, "session_id": "test"}
-                    if event != "UserPromptSubmit":
+                    request = {"op": names[event], "provider": provider, "session_id": agent_session}
+                    if event in ("PreToolUse", "PostToolUse"):
                         request.update(cwd=tmp, tool_use_id=key)
                         request.update(tool if provider == "claude" else {"patch": tool["command"]})
                     response = send_payload(request, session=session)
                     self.assertIsNot(response.get("ok"), False, response)
                     return response or None
 
-                self.assertIn("additionalContext",
-                              hook("UserPromptSubmit", edited, "")["hookSpecificOutput"])
+                def prompt():
+                    self.assertIn("additionalContext",
+                                  hook("UserPromptSubmit")["hookSpecificOutput"])
+
+                prompt()
+                self.assertIsNone(hook("PreToolUse", edited, "previous"))
+                self.assertIsNone(hook("Stop"))
+                self.assertIsNone(hook("Stop"))
                 edited.write_text("one\ndisk baseline\nthree\n")
+                self.assertIsNone(hook("PostToolUse", edited, "previous"))
+                live = send_payload({"op": "read_buffer", "path": str(edited)}, session=session)
+                self.assertEqual(live["lines"], ["one", "disk baseline", "three"])
+                prompt()
                 denied = hook("PreToolUse", [edited, conflict] if provider == "codex"
                               else conflict, "blocked")
                 self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
@@ -605,6 +616,9 @@ class ChangeTests(unittest.TestCase):
                 self.assertIsNone(hook("PreToolUse", edited, "first"))
                 edited.write_text("one\nintermediate\n")
                 self.assertIsNone(hook("PostToolUse", edited, "first"))
+                prompt()
+                self.assertIsNone(hook("Stop", agent_session="other"))
+                prompt()
                 if provider == "codex":
                     self.assertIsNone(hook("PreToolUse", [edited, added], "batch"))
                     edited.write_text("one\nthree\n")

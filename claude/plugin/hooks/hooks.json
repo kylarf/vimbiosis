@@ -1,0 +1,57 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "vimbiosis",
+            "tool": "hook_prompt",
+            "input": {
+              "provider": "claude",
+              "session_id": "${session_id}"
+            }
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Edit|Write)$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "vimbiosis",
+            "tool": "hook_before_edit",
+            "input": {
+              "provider": "claude",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "file_path": "${tool_input.file_path}"
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Edit|Write)$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "vimbiosis",
+            "tool": "hook_after_edit",
+            "input": {
+              "provider": "claude",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "file_path": "${tool_input.file_path}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

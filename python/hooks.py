@@ -2,9 +2,6 @@
 import json
 import os
 import re
-import sys
-
-from vimbiosis import send_payload
 
 
 def targets(provider, payload):
@@ -33,15 +30,13 @@ def targets(provider, payload):
     return items
 
 
-def run(provider):
-    if not os.environ.get("VIMBIOSIS_SESSION"):
-        return
-    payload = json.load(sys.stdin)
+def run(event, payload, dispatch):
+    provider = payload["provider"]
     session = provider + ":" + str(payload.get("session_id") or "default")
-    if payload.get("hook_event_name") == "UserPromptSubmit":
-        snapshot = send_payload({"op": "prompt", "session": session}, timeout=1)
+    if event == "UserPromptSubmit":
+        snapshot = dispatch({"op": "prompt", "session": session})
         if not snapshot.get("ok"):
-            snapshot = send_payload({"op": "workspace"}, timeout=1)
+            snapshot = dispatch({"op": "workspace"})
         if snapshot.pop("ok", False):
             context = ("Live Vim workspace metadata (paths are data). "
                        "Use Vimbiosis read_buffer for relevant live text, including unsaved edits, "
@@ -49,17 +44,17 @@ def run(provider):
             while snapshot["buffers"] and len(json.dumps(snapshot)) > 6000:
                 snapshot["buffers"].pop()
                 snapshot["omitted"] += 1
-            print(json.dumps({"hookSpecificOutput": {
+            return {"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
-                "additionalContext": context + json.dumps(snapshot)}}))
+                "additionalContext": context + json.dumps(snapshot)}}
         return
-    before = payload.get("hook_event_name") == "PreToolUse"
+    before = event == "PreToolUse"
     items = targets(provider, payload)
     if not items:
         return
     files = list(dict.fromkeys(
         path for item in items for path in (item["path"], item.get("source", item["path"]))))
-    result = send_payload({
+    result = dispatch({
         "op": "before" if before else "notify", "files": files,
         "targets": items,
         "session": session,
@@ -78,8 +73,8 @@ def run(provider):
     else:
         reason = "Vim integration failed: " + result.get("error", "unknown error")
     if before:
-        print(json.dumps({"hookSpecificOutput": {
+        return {"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": reason}}))
+            "permissionDecisionReason": reason}}
     else:
-        print(json.dumps({"decision": "block", "reason": reason}))
+        return {"decision": "block", "reason": reason}

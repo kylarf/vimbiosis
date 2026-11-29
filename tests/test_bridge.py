@@ -52,7 +52,7 @@ class BridgeTests(unittest.TestCase):
         self.assertRegex(token, r"^[0-9a-f]{64}$")
         return proc, messages, ready["session"]
 
-    def request(self, session, request, path="/hooks", origin=None):
+    def request(self, session, request, path="/mcp", origin=None):
         port, token = session.split(":")
         client = HTTPConnection("127.0.0.1", int(port), timeout=3)
         headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
@@ -60,8 +60,6 @@ class BridgeTests(unittest.TestCase):
             headers["Origin"] = origin
         operation = request.get("op")
         if operation:
-            if operation == "workspace":
-                path = "/mcp"
             request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                        "params": {"name": operation, "arguments": {
                            key: value for key, value in request.items() if key != "op"}}}
@@ -105,11 +103,11 @@ class BridgeTests(unittest.TestCase):
     def test_concurrent_requests_receive_their_own_replies(self):
         proc, messages, session = self.start_bridge()
         with ThreadPoolExecutor(max_workers=3) as pool:
-            replies = [pool.submit(self.request, session, {"op": "before", "files": [str(index)]})
+            replies = [pool.submit(self.request, session, {"op": "read_buffer", "path": str(index)})
                        for index in range(3)]
             requests = [messages.get(timeout=3) for _ in replies]
             for message in reversed(requests):
-                self.reply(proc, message, {"ok": False, "index": message["request"]["files"][0]})
+                self.reply(proc, message, {"ok": False, "index": message["request"]["path"]})
             self.assertEqual([reply.result(timeout=3)["index"] for reply in replies], ["0", "1", "2"])
 
     def test_incomplete_client_times_out_without_blocking_others(self):

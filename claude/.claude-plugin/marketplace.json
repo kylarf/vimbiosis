@@ -1,0 +1,12 @@
+{
+  "name": "vimbiosis-local",
+  "owner": {
+    "name": "Vimbiosis"
+  },
+  "plugins": [
+    {
+      "name": "vimbiosis-hooks",
+      "source": "./plugin"
+    }
+  ]
+}

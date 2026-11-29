@@ -1,4 +1,4 @@
-"""Vim-owned HTTP listener and internal client for agent hooks."""
+"""Vim-owned HTTP listener and client for session discovery."""
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -19,13 +19,12 @@ MAX_BODY = 2 * 1024 * 1024
 
 
 def send_payload(request, timeout=CLIENT_TIMEOUT, session=None):
-    """Call a Vim MCP tool from a short-lived agent hook process."""
+    """Call a Vim MCP tool on a live Vim session."""
     try:
         port, token = (session or os.environ.get("VIMBIOSIS_SESSION", "")).split(":")
         if not token or not 0 < int(port) < 65536:
             raise ValueError("invalid session descriptor")
         operation = request["op"]
-        endpoint = "/mcp" if operation in ("workspace", "probe") else "/hooks"
         opener = build_opener(ProxyHandler({}))
         headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json",
                    "Accept": "application/json, text/event-stream"}
@@ -34,7 +33,7 @@ def send_payload(request, timeout=CLIENT_TIMEOUT, session=None):
             body = {"jsonrpc": "2.0", "method": method, "params": params}
             if request_id is not None:
                 body["id"] = request_id
-            message = Request(f"http://127.0.0.1:{int(port)}{endpoint}",
+            message = Request(f"http://127.0.0.1:{int(port)}/mcp",
                               json.dumps(body).encode(), headers)
             with opener.open(message, timeout=timeout) as reply:
                 if request_id is not None:
@@ -43,7 +42,7 @@ def send_payload(request, timeout=CLIENT_TIMEOUT, session=None):
 
         version = PROTOCOL_VERSIONS[0]
         initialized = call("initialize", {"protocolVersion": version, "capabilities": {},
-                                         "clientInfo": {"name": "Vimbiosis hook",
+                                         "clientInfo": {"name": "Vimbiosis launcher",
                                                         "version": "1.0.0"}}, 1)
         if operation == "probe":
             return {"ok": True}
@@ -169,7 +168,7 @@ def bridge(register=False):
         def do_POST(self):
             if not self.authorized():
                 return
-            if self.path not in ("/mcp", "/hooks"):
+            if self.path != "/mcp":
                 self.respond(404)
                 return
             try:
@@ -189,7 +188,7 @@ def bridge(register=False):
             if version is not None and version not in PROTOCOL_VERSIONS:
                 self.respond(400)
                 return
-            response = rpc(request, dispatch, hooks=self.path == "/hooks")
+            response = rpc(request, dispatch)
             self.respond(202 if response is None else 200, response)
 
     def read_vim():

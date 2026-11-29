@@ -1,0 +1,5 @@
+{
+  "name": "vimbiosis-hooks",
+  "version": "1.0.0",
+  "description": "Connect prompt and edit hooks to the live Vimbiosis Vim session."
+}

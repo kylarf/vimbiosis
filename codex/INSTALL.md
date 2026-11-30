@@ -10,39 +10,29 @@ agent instructions. Restart Vim and the agent to switch to HTTP.
 
 ## Prompt and edit hooks
 
-The prompt hook resets the diff baseline. Each file's first successful pre-edit
-check saves its disk contents for cumulative diffs within that prompt.
+Use Codex CLI 0.172.0 or newer. From this checkout's root,
+run:
 
-Append this TOML to `~/.codex/config.toml`:
-
-```toml
-[[hooks.UserPromptSubmit]]
-
-[[hooks.UserPromptSubmit.hooks]]
-type = "command"
-command = 'python3 "ABSOLUTE_PATH_TO_VIMBIOSIS/codex/hooks/post-edit.py"'
-
-[[hooks.PostToolUse]]
-matcher = "^apply_patch$"
-
-[[hooks.PostToolUse.hooks]]
-type = "command"
-command = 'python3 "ABSOLUTE_PATH_TO_VIMBIOSIS/codex/hooks/post-edit.py"'
-
-[[hooks.PreToolUse]]
-matcher = "^apply_patch$"
-
-[[hooks.PreToolUse.hooks]]
-type = "command"
-command = 'python3 "ABSOLUTE_PATH_TO_VIMBIOSIS/codex/hooks/post-edit.py"'
+```sh
+codex plugin marketplace add "$PWD/codex" && codex plugin add vimbiosis-hooks@vimbiosis-local
 ```
 
-Replace `ABSOLUTE_PATH_TO_VIMBIOSIS` with this checkout's path. Merge these hook tables alongside existing settings; do not overwrite `config.toml` or duplicate an existing Vimbiosis entry. Review and enable the hooks through Codex's hook trust UI after updating them.
+The client registers the local marketplace and enables the plugin for your user
+account. Keep the checkout at its registered path. If you previously installed
+Vimbiosis hooks manually, remove only those old entries from your user or project
+`hooks.json` to avoid duplicate calls.
 
-The prompt hook injects live workspace metadata. The same script handles both edit events. Before an edit, it checks all affected Vim buffers for unsaved text. A conflict blocks the tool and asks the agent to pause for your decision; save or reconcile the buffer in Vim before retrying. It does not save, reload, or discard your unsaved work. Once the check passes, it captures a before snapshot. After the edit, it refreshes Vim and records added, changed, and deleted regions in the change list. A conflict introduced while the tool was running is reported through the post-edit hook.
+Start Codex through Vimbiosis and review and trust the plugin hooks in `/hooks`. The
+prompt hook supplies Vim context and resets the diff baseline. The pre-edit hook
+checks for unsaved buffers and captures the baseline. The post-edit hook refreshes
+Vim and records changes. These hooks cover `apply_patch`.
 
-All hooks are silent no-ops when `VIMBIOSIS_SESSION` is unset. Both `vimbiosis` and `:Vbio codex` set it and supply `--no-daemon` automatically. Existing post-only setups still refresh and add a file-level change-list entry, but omit highlights because no before snapshot is available.
+The hooks use the MCP connection supplied by the Vimbiosis launcher. Sessions
+started outside Vimbiosis may report that the server is unavailable and continue
+without Vim integration.
 
-These hooks cover direct `apply_patch` edits, not writes performed by shell commands or external formatters.
+To uninstall the plugin and unregister its marketplace, run:
 
-To uninstall, remove the Vimbiosis hook entries.
+```sh
+codex plugin remove vimbiosis-hooks@vimbiosis-local && codex plugin marketplace remove vimbiosis-local
+```

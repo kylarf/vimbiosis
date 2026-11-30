@@ -49,11 +49,12 @@ class InteractiveTests(unittest.TestCase):
             done = directory / "done"
             probe = directory / "probe.py"
             probe.write_text("""
-import json, pathlib, subprocess, sys, time
+import json, pathlib, sys, time
 import os, urllib.request
 root, folder = map(pathlib.Path, sys.argv[1:])
 sys.path.insert(0, str(root / 'python'))
 from launcher import select
+from vimbiosis import send_payload
 files = [folder / ('file' + str(i) + '.txt') for i in range(3)]
 for path in files:
     path.write_text('one\\ntwo\\nthree\\n')
@@ -61,24 +62,22 @@ events = []
 def hook(event, paths, key):
     patch = '*** Begin Patch\\n' + ''.join(
         '*** Update File: ' + str(path) + '\\n' for path in paths) + '*** End Patch'
-    payload = {'hook_event_name': event, 'tool_input': {'command': patch},
-               'cwd': str(folder), 'tool_use_id': key}
     start = time.monotonic()
-    result = subprocess.run([sys.executable, str(root / 'codex/hooks/post-edit.py')],
-        input=json.dumps(payload), capture_output=True, text=True, timeout=9)
-    events.append({'event': event, 'key': key, 'seconds': time.monotonic() - start,
-                   'stdout': result.stdout, 'stderr': result.stderr, 'code': result.returncode})
-    return not result.stdout and result.returncode == 0
+    result = send_payload({
+        'op': 'hook_before_edit' if event == 'PreToolUse' else 'hook_after_edit',
+        'patch': patch, 'provider': 'codex', 'session_id': 'test',
+        'cwd': str(folder), 'tool_use_id': key})
+    events.append({'event': event, 'key': key,
+                   'seconds': time.monotonic() - start, 'result': result})
+    return not result
 # Load one file, switch away, then revisit it after another on-disk edit.
 # Leave autoread off, matching Vim's default.
 time.sleep(4.2)
 selected = select(os.environ['ATTACH_ID'])
 assert selected[1] == os.environ['VIMBIOSIS_SESSION']
 assert select(None)[0] == selected[0]
-context = subprocess.run([sys.executable, str(root / 'codex/hooks/post-edit.py')],
-    input=json.dumps({'hook_event_name': 'UserPromptSubmit'}),
-    capture_output=True, text=True, check=True, timeout=5)
-metadata = json.loads(json.loads(context.stdout)['hookSpecificOutput']
+context = send_payload({'op': 'hook_prompt', 'provider': 'codex', 'session_id': 'test'})
+metadata = json.loads(context['hookSpecificOutput']
                       ['additionalContext'].split('\\n', 1)[1])
 for key, paths, line, text in [
     ('initial', files[:1], 0, 'first edit'),
@@ -157,9 +156,7 @@ denied = tool('execute_ex', command='echo "should be blocked"')
                                  {"first.txt", "second.txt"})
                 self.assertEqual(len(result["events"]), 8, result)
                 for event in result["events"]:
-                    self.assertEqual(event["code"], 0, event)
-                    self.assertEqual(event["stdout"], "", event)
-                    self.assertEqual(event["stderr"], "", event)
+                    self.assertEqual(event["result"], {}, event)
                     self.assertLess(event["seconds"], 2, event)
                 self.assertNotIn(b"Press ENTER", screen)
                 self.assertNotIn(b"-- More --", screen)

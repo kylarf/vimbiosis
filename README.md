@@ -12,7 +12,8 @@ PATH. Run `:VbioAttach` in Vim, then run `vimbiosis -s ID codex` (or
 You can omit `-s ID` when exactly one live session matches your working
 directory. Pass agent arguments after the agent name. See the
 [Claude setup guide](claude/INSTALL.md) or
-[Codex setup guide](codex/INSTALL.md) for automatic prompt context and edit hooks.
+[Codex setup guide](codex/INSTALL.md) to install the local hook plugin with one
+command.
 
 The prompt hook supplies Vim's working directory and editable file buffers.
 The prompt and edit hooks call the Vim-owned MCP listener directly.
@@ -34,7 +35,7 @@ available on its PATH. The external launcher uses native `codex.exe` or
 `claude.exe`. You can also pass the full executable path. Use Windows paths
 such as `C:/work/file.txt` in arguments that the native agent treats as paths.
 
-Configure both pre- and post-edit hooks using the setup guide for your agent.
+The hook plugin installs both pre- and post-edit hooks.
 Pre-edit checks block direct edits when a Vim buffer contains unsaved work and
 ask the agent to wait for your decision. The prompt hook resets the diff
 baseline. The first successful pre-edit check for each file captures its

@@ -10,57 +10,29 @@ agent instructions. Restart Vim and the agent to switch to HTTP.
 
 ## Prompt and edit hooks
 
-The prompt hook resets the diff baseline. Each file's first successful pre-edit
-check saves its disk contents for cumulative diffs within that prompt.
+Use a current Claude Code release with native MCP hooks. From this checkout's root,
+run:
 
-Merge these entries into the corresponding hook arrays in `~/.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3",
-            "args": ["$VIMBIOSIS_ROOT/claude/hooks/post-edit.py"]
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3",
-            "args": ["$VIMBIOSIS_ROOT/claude/hooks/post-edit.py"]
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3",
-            "args": ["$VIMBIOSIS_ROOT/claude/hooks/post-edit.py"]
-          }
-        ]
-      }
-    ]
-  }
-}
+```sh
+claude plugin marketplace add "$PWD/claude" && claude plugin install vimbiosis-hooks@vimbiosis-local --scope user
 ```
 
-Claude's hook command does not expand your shell's `$VIMBIOSIS_ROOT` in `args`. Replace that string with the absolute path to `post-edit.py`. Preserve the settings file's other hooks and settings, and avoid duplicating an existing Vimbiosis entry. Restart Claude Code after changing settings.
+The client registers the local marketplace and enables the plugin for your user
+account. Keep the checkout at its registered path. If you previously installed
+Vimbiosis hooks manually, remove only those old entries from your user or project
+`settings.json` or `settings.local.json` to avoid duplicate calls.
 
-The prompt hook injects live workspace metadata. The same script handles both edit events. Before `Edit` or `Write`, it checks the affected Vim buffer for unsaved text. A conflict blocks the tool and asks the agent to pause for your decision; save or reconcile the buffer in Vim before retrying. It does not save, reload, or discard your unsaved work. Once the check passes, it captures a before snapshot. After the edit, it refreshes Vim and records added, changed, and deleted regions in the change list. A conflict introduced while the tool was running is reported through the post-edit hook.
+Restart Claude Code through Vimbiosis to load the plugin. The
+prompt hook supplies Vim context and resets the diff baseline. The pre-edit hook
+checks for unsaved buffers and captures the baseline. The post-edit hook refreshes
+Vim and records changes. These hooks cover `Edit` and `Write`.
 
-All hooks are silent no-ops when `VIMBIOSIS_SESSION` is unset. Existing post-only setups still refresh and add a file-level change-list entry, but omit highlights because no before snapshot is available. These hooks cover direct `Edit` and `Write` calls, not writes performed by shell commands or external formatters.
+The hooks use the MCP connection supplied by the Vimbiosis launcher. Sessions
+started outside Vimbiosis may report that the server is unavailable and continue
+without Vim integration.
 
-To uninstall, remove the Vimbiosis hook entries.
+To uninstall the plugin and unregister its marketplace, run:
+
+```sh
+claude plugin uninstall vimbiosis-hooks@vimbiosis-local --scope user && claude plugin marketplace remove vimbiosis-local
+```

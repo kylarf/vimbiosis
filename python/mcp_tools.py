@@ -1,6 +1,8 @@
 """The Vimbiosis MCP tool schemas and JSON-RPC dispatch."""
 import json
 
+from hooks import run as run_hook
+
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 
@@ -40,23 +42,24 @@ TOOLS = {item["name"]: item for item in (
          {"keys": ACTION, "winid": POSITION}, ("keys",)),
 )}
 
-HOOK_TOOLS = {name: {
-    "name": name,
-    "description": description,
-    "inputSchema": {"type": "object", "required": ["files"], "additionalProperties": False,
-                    "properties": {"files": {"type": "array", "items": {"type": "string"}},
-                                   "targets": {"type": "array", "items": {"type": "object"}},
-                                   "session": {"type": "string"},
-                                   "hook_id": {"type": "string"}}},
-} for name, description in (
-    ("before", "Check affected Vim buffers and capture a pre-edit snapshot."),
-    ("notify", "Refresh affected Vim buffers and record a completed edit."),
-)}
-HOOK_TOOLS["prompt"] = tool("prompt", "Reset the prompt baseline and inspect Vim.",
-                            {"session": PATH}, ("session",))
+HOOK_EVENTS = {
+    "hook_prompt": "UserPromptSubmit",
+    "hook_before_edit": "PreToolUse",
+    "hook_after_edit": "PostToolUse",
+}
+HOOK_ARGUMENT = {"type": "string", "maxLength": 2 * 1024 * 1024}
+for name, description in (
+    ("hook_prompt", "Reset the prompt baseline and return Vim workspace context."),
+    ("hook_before_edit", "Check Vim buffers and capture a pre-edit snapshot."),
+    ("hook_after_edit", "Refresh Vim buffers and record a completed edit."),
+):
+    fields = {"provider": PATH, "session_id": PATH}
+    if name != "hook_prompt":
+        fields.update(cwd=PATH, tool_use_id=PATH, patch=HOOK_ARGUMENT, file_path=PATH)
+    TOOLS[name] = tool(name, description, fields, ("provider", "session_id"))
 
 
-def valid_arguments(schema, arguments):
+def valid_arguments(schema, arguments, multiline=()):
     if not isinstance(arguments, dict) or not set(schema["required"]) <= arguments.keys():
         return False
     types = {"boolean": bool, "integer": int, "string": str}
@@ -65,26 +68,14 @@ def valid_arguments(schema, arguments):
         if definition is None or type(value) is not types[definition["type"]]:
             return False
         if isinstance(value, str) and (not 0 < len(value) <= definition["maxLength"]
-                                       or any(char in value for char in "\x00\r\n")):
+                                       or any(char in value for char in ("\x00" if key in multiline else "\x00\r\n"))):
             return False
         if type(value) is int and not definition["minimum"] <= value <= definition["maximum"]:
             return False
     return True
 
 
-def valid_hook_arguments(arguments):
-    return (isinstance(arguments, dict) and arguments.keys() <= {"files", "targets", "hook_id", "session"}
-            and isinstance(arguments.get("files"), list)
-            and all(isinstance(path, str) for path in arguments["files"])
-            and isinstance(arguments.get("hook_id", ""), str)
-            and isinstance(arguments.get("session", ""), str)
-            and isinstance(arguments.get("targets", []), list)
-            and all(isinstance(target, dict) and isinstance(target.get("path"), str)
-                    and isinstance(target.get("source", ""), str)
-                    for target in arguments.get("targets", [])))
-
-
-def rpc(message, dispatch, hooks=False):
+def rpc(message, dispatch):
     request_id = message.get("id") if isinstance(message, dict) else None
     response = {"jsonrpc": "2.0", "id": request_id}
 
@@ -99,7 +90,7 @@ def rpc(message, dispatch, hooks=False):
     if "id" not in message:
         return None
     method = message["method"]
-    tools = HOOK_TOOLS if hooks else TOOLS
+    tools = TOOLS
     params = message.get("params", {})
     if not isinstance(params, dict):
         return error(-32602, "Invalid parameters")
@@ -118,12 +109,26 @@ def rpc(message, dispatch, hooks=False):
         arguments = params.get("arguments", {})
         if not isinstance(name, str) or name not in tools:
             return error(-32602, "Unknown Vim tool")
-        valid = valid_hook_arguments(arguments) if hooks and name != "prompt" else valid_arguments(
-            tools[name]["inputSchema"], arguments)
+        valid = valid_arguments(tools[name]["inputSchema"], arguments, multiline=("patch",) if name in HOOK_EVENTS else ())
         if not valid:
             return error(-32602, "Invalid tool arguments")
         if name == "read_buffer" and arguments.get("end", POSITION["maximum"]) < arguments.get("start", 1):
             return error(-32602, "End line precedes start line")
+        if name in HOOK_EVENTS:
+            provider = arguments["provider"]
+            if provider not in ("codex", "claude"):
+                return error(-32602, "Unknown hook provider")
+            payload = dict(arguments)
+            if name != "hook_prompt":
+                field = "patch" if provider == "codex" else "file_path"
+                if field not in arguments or "cwd" not in arguments or "tool_use_id" not in arguments:
+                    return error(-32602, "Missing edit hook arguments")
+                payload["tool_input"] = {
+                    "command" if provider == "codex" else "file_path": arguments[field]}
+            reply = run_hook(HOOK_EVENTS[name], payload, dispatch)
+            result = {"content": [{"type": "text", "text": json.dumps(reply or {})}],
+                      "isError": False}
+            return {**response, "result": result}
         reply = dispatch({"op": name, **arguments})
         result = {"content": [{"type": "text", "text": json.dumps(reply)}],
                   "isError": not reply.get("ok", False)}

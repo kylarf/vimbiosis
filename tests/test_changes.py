@@ -574,8 +574,9 @@ class ChangeTests(unittest.TestCase):
                 while (not ready.exists() or not ready.read_text().strip()) and time.monotonic() < deadline:
                     time.sleep(.01)
                 self.assertTrue(ready.exists(), "Vim failed to start")
-                env = os.environ.copy()
-                env["VIMBIOSIS_SESSION"] = ready.read_text().strip()
+                from vimbiosis import send_payload
+
+                session = ready.read_text().strip()
 
                 def hook(event, path, key):
                     paths = path if isinstance(path, list) else [path]
@@ -583,13 +584,15 @@ class ChangeTests(unittest.TestCase):
                             {"command": "*** Begin Patch\n" + "".join(
                                 "*** Update File: " + str(item) + "\n" for item in paths)
                              + "*** End Patch"})
-                    run = subprocess.run(
-                        [sys.executable, str(ROOT / provider / "hooks/post-edit.py")],
-                        input=json.dumps({"hook_event_name": event, "tool_input": tool,
-                                          "tool_use_id": key, "cwd": tmp}),
-                        env=env, capture_output=True, text=True, timeout=8)
-                    self.assertEqual(run.returncode, 0, run.stderr)
-                    return json.loads(run.stdout) if run.stdout else None
+                    names = {"UserPromptSubmit": "hook_prompt", "PreToolUse": "hook_before_edit",
+                             "PostToolUse": "hook_after_edit"}
+                    request = {"op": names[event], "provider": provider, "session_id": "test"}
+                    if event != "UserPromptSubmit":
+                        request.update(cwd=tmp, tool_use_id=key)
+                        request.update(tool if provider == "claude" else {"patch": tool["command"]})
+                    response = send_payload(request, session=session)
+                    self.assertIsNot(response.get("ok"), False, response)
+                    return response or None
 
                 self.assertIn("additionalContext",
                               hook("UserPromptSubmit", edited, "")["hookSpecificOutput"])

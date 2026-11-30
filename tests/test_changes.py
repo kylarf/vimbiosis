@@ -36,7 +36,9 @@ class ChangeTests(unittest.TestCase):
                 "call vimbiosis#changes#record({'path': " + json.dumps(str(unknown)) + ", 'hunks': hunks}, origin)",
                 "VbioDiff",
                 "let first_review = win_getid()",
+                "let messages_before = execute('messages')",
                 "VbioDiffAll",
+                "call assert_equal(messages_before, execute('messages'))",
                 "call assert_equal(3, tabpagenr('$'))",
                 "call assert_equal(1, &l:diff)",
                 "call assert_equal(resolve(" + json.dumps(str(second)) + "), resolve(expand('%:p')))",
@@ -58,7 +60,7 @@ class ChangeTests(unittest.TestCase):
     def test_native_diff_tab_uses_live_buffer_and_restores_valid_markers(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "live.txt"
-            file.write_text("new\nkeep\n")
+            file.write_text("new\n# keep\n")
             script = Path(tmp) / "review.vim"
             errors = Path(tmp) / "errors"
             script.write_text("\n".join([
@@ -66,15 +68,19 @@ class ChangeTests(unittest.TestCase):
                 "runtime plugin/vimbiosis.vim",
                 "let g:vimbiosis_enable_virtual_text = 0",
                 "execute 'edit ' . fnameescape(" + json.dumps(str(file)) + ")",
+                "syntax enable",
+                "setlocal filetype=python",
                 "let live = bufnr('%')",
                 "let origin = win_getid()",
-                "let change = {'path': expand('%:p'), 'before_lines': ['old', 'keep'], 'hunks': [{'line': 1, 'end_line': 1, 'kind': 'changed', 'text': 'Changed'}]}",
+                "let change = {'path': expand('%:p'), 'before_lines': ['old', '# keep'], 'hunks': [{'line': 1, 'end_line': 1, 'kind': 'changed', 'text': 'Changed'}]}",
                 "call vimbiosis#changes#record(change, origin)",
                 "VbioChanges",
                 "VbioDiff",
                 "call assert_equal(live, bufnr('%'))",
                 "call assert_equal(2, tabpagenr('$'))",
                 "call assert_equal(1, &l:diff)",
+                "call assert_equal('python', getwinvar(1, '&filetype'))",
+                "call win_execute(win_getid(1), \"call assert_equal('pythonComment', synIDattr(synID(2, 1, 1), 'name'))\")",
                 "call assert_equal([], sign_getplaced(live, {'group': 'Vimbiosis'})[0].signs)",
                 "call win_gotoid(origin)",
                 "call assert_equal(1, len(sign_getplaced(live, {'group': 'Vimbiosis'})[0].signs))",
@@ -95,7 +101,7 @@ class ChangeTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr +
                              (errors.read_text() if errors.exists() else ""))
-            self.assertEqual(file.read_text(), "new\nkeep\n")
+            self.assertEqual(file.read_text(), "new\n# keep\n")
 
     def test_marker_modes_and_automatic_gutter(self):
         with tempfile.TemporaryDirectory() as tmp:

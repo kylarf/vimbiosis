@@ -115,13 +115,14 @@ function! s:open_diff(buffer, line, col, origin) abort
   let l:return = win_getid()
   let l:parent = tabpagenr()
   try
-    execute 'tab sbuffer ' . a:buffer
+    execute 'silent tab sbuffer ' . a:buffer
     let l:live = win_getid()
     call vimbiosis#changes#enter()
     aboveleft vertical new
     setlocal buftype=nofile bufhidden=wipe nobuflisted noswapfile
-    execute 'file ' . fnameescape('[Vimbiosis baseline ' . l:live . ']')
+    execute 'silent file ' . fnameescape('[Vimbiosis baseline ' . l:live . ']')
     call setline(1, empty(l:before) ? [''] : l:before)
+    let &l:filetype = getbufvar(a:buffer, '&filetype')
     setlocal nomodified readonly nomodifiable
     let s:reviews[a:buffer] = {'live': l:live, 'base': win_getid(), 'scratch': bufnr('%'),
           \ 'origin': a:origin, 'tick': getbufvar(a:buffer, 'changedtick')}

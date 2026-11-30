@@ -89,6 +89,7 @@ def bridge(register=False):
     token = secrets.token_hex(32)
     pending = {}
     snapshots = Snapshots()
+    reset_on_prompt = {}
     lock = threading.Lock()
     output_lock = threading.Lock()
 
@@ -100,8 +101,13 @@ def bridge(register=False):
         try:
             with output_lock:
                 with lock:
+                    if operation == "stop":
+                        reset_on_prompt[session] = True
+                        return {"ok": True}
                     if operation == "prompt":
-                        snapshots.reset(session)
+                        if reset_on_prompt.pop(session, False):
+                            snapshots.reset(session)
+                        snapshots.prompts.setdefault(session, {})
                         request = {"op": "workspace"}
                     baseline = snapshots.prompts.get(session)
                     if operation == "notify":

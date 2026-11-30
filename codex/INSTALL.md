@@ -23,9 +23,10 @@ Vimbiosis hooks manually, remove only those old entries from your user or projec
 `hooks.json` to avoid duplicate calls.
 
 Start Codex through Vimbiosis and review and trust the plugin hooks in `/hooks`. The
-prompt hook supplies Vim context and resets the diff baseline. The pre-edit hook
-checks for unsaved buffers and captures the baseline. The post-edit hook refreshes
-Vim and records changes. These hooks cover `apply_patch`.
+prompt hook supplies Vim context and resets the diff baseline on the first prompt
+after Stop. The pre-edit hook checks for unsaved buffers and captures the baseline.
+The post-edit hook refreshes Vim and records changes. These hooks cover
+`apply_patch`.
 
 The hooks use the MCP connection supplied by the Vimbiosis launcher. Sessions
 started outside Vimbiosis may report that the server is unavailable and continue

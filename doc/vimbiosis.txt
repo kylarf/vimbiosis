@@ -52,8 +52,9 @@ returning feedback that asks the agent to wait for your decision. Resolve
 the buffer in Vim before retrying. Checks cover the configured direct edit
 tools; shell commands and external writers are not intercepted.
 
-The prompt hook resets the baseline. The first successful pre-edit check
-for each file saves its disk contents for the rest of the prompt. After each edit,
+The first prompt after Stop resets the diff baseline. Follow-ups delivered
+during the same turn share the baseline. The first successful pre-edit check
+for each file saves its disk contents until the next reset. After each edit,
 the viewer highlights added lines with VimbiosisAdded (linked to DiffAdd),
 replacements as deleted original lines using VimbiosisDeleted (DiffDelete)
 followed by added lines using VimbiosisAdded. Deletions also use a virtual

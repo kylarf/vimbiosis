@@ -15,6 +15,21 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "vimbiosis",
+            "tool": "hook_stop",
+            "input": {
+              "provider": "claude",
+              "session_id": "${session_id}"
+            }
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(Edit|Write)$",

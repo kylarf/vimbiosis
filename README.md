@@ -1,8 +1,48 @@
 # Vimbiosis
 
 Vimbiosis connects Vim 8+ (best supported on Vim 9) to Codex and Claude Code.
-Install this repository or a submodule as `~/.vim/pack/vendor/start/vimbiosis`.
-Vim loads the plugin automatically.
+
+## Installation
+
+Install Vimbiosis as a native Vim package. Vim loads the package
+automatically on startup.
+
+```sh
+git clone https://github.com/kylarf/vimbiosis.git "$HOME/.vim/pack/vendor/start/vimbiosis"
+cd "$HOME/.vim/pack/vendor/start/vimbiosis"
+```
+
+You can also use your Vim plugin manager of choice to install `kylarf/vimbiosis`
+as a full repository. For example, with vim-plug, add `Plug 'kylarf/vimbiosis'`
+to your plugin list and run `:PlugInstall`.
+
+Run the hook installation commands below from the root of your Vimbiosis
+checkout. If you used a plugin manager, use the checkout it installed.
+
+### Codex
+
+With Codex CLI 0.172.0 or newer, run this from the Vimbiosis checkout root.
+
+```sh
+codex plugin marketplace add "$PWD/codex" && codex plugin add vimbiosis-hooks@vimbiosis-local
+```
+
+Start Codex with `:Vbio codex`, then review and trust the plugin hooks in
+`/hooks`. See the [Codex setup guide](codex/INSTALL.md) for more details.
+
+### Claude Code
+
+With a Claude Code release that supports native MCP hooks, run this from the
+Vimbiosis checkout root.
+
+```sh
+claude plugin marketplace add "$PWD/claude" && claude plugin install vimbiosis-hooks@vimbiosis-local --scope user
+```
+
+Start Claude Code with `:Vbio claude`. See the
+[Claude setup guide](claude/INSTALL.md) for more details.
+
+## Usage
 
 Start with `:Vbio codex` or `:Vbio claude`. Vim supplies session-specific MCP
 configuration to the agent in its terminal split. To start an external agent
@@ -10,10 +50,7 @@ against the same Vim instance, add this checkout's `bin` directory to your
 PATH. Run `:VbioAttach` in Vim, then run `vimbiosis -s ID codex` (or
 `vimbiosis -s ID claude`) in your external shell using the displayed ID.
 You can omit `-s ID` when exactly one live session matches your working
-directory. Pass agent arguments after the agent name. See the
-[Claude setup guide](claude/INSTALL.md) or
-[Codex setup guide](codex/INSTALL.md) to install the local hook plugin with one
-command.
+directory. Pass agent arguments after the agent name.
 
 The prompt hook supplies Vim's working directory and editable file buffers.
 The prompt and edit hooks call the Vim-owned MCP listener directly.

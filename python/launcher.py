@@ -3,12 +3,42 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 
 from vimbiosis import registry, send_payload
+
+
+PLUGIN_ID = "vimbiosis-hooks@vimbiosis-local"
+
+
+def claude_settings(arguments):
+    settings = {}
+    forwarded = []
+    remaining = iter(arguments)
+    for arg in remaining:
+        if arg == "--":
+            forwarded.extend([arg, *remaining])
+            break
+        if arg == "--settings":
+            source = next(remaining, None)
+            if not source or source.startswith("--"):
+                raise ValueError("--settings requires inline JSON or a file path")
+        elif arg.startswith("--settings="):
+            source = arg.partition("=")[2]
+        else:
+            forwarded.append(arg)
+            continue
+        if not source.lstrip().startswith("{"):
+            source = Path(source).read_text(encoding="utf-8-sig")
+        settings = json.loads(source)
+        if not isinstance(settings, dict) or not isinstance(settings.get("enabledPlugins", {}), dict):
+            raise ValueError("Claude settings and enabledPlugins must be JSON objects")
+    settings.setdefault("enabledPlugins", {})[PLUGIN_ID] = True
+    return json.dumps(settings), forwarded
 
 
 def native_path(path):
@@ -69,20 +99,23 @@ def select(session_id):
 
 def launch(command, session):
     executable = native_path(command[0])
+    arguments = command[1:]
     agent = os.path.basename(executable).lower()
     if agent.endswith(".exe"):
         agent = agent[:-4]
     port, token = session.split(":")
     url = f"http://127.0.0.1:{port}/mcp"
     if agent == "codex":
-        options = [] if "--no-daemon" in command[1:] else ["--no-daemon"]
+        options = [] if "--no-daemon" in arguments else ["--no-daemon"]
         options += ["-c", "mcp_servers.vimbiosis.url=" + json.dumps(url),
-                    "-c", 'mcp_servers.vimbiosis.bearer_token_env_var="VIMBIOSIS_MCP_BEARER"']
+                    "-c", 'mcp_servers.vimbiosis.bearer_token_env_var="VIMBIOSIS_MCP_BEARER"',
+                    "-c", f"plugins.{PLUGIN_ID}.enabled=true"]
     elif agent == "claude":
+        settings, arguments = claude_settings(arguments)
         options = ["--mcp-config", json.dumps({"mcpServers": {"vimbiosis": {
             "type": "http", "url": url, "alwaysLoad": True,
             "headers": {"Authorization": "Bearer ${VIMBIOSIS_MCP_BEARER}"},
-        }}})]
+        }}}), "--settings", settings]
     else:
         raise ValueError("agent must be codex or claude")
     env = dict(os.environ, VIMBIOSIS_SESSION=session, VIMBIOSIS_MCP_BEARER=token)
@@ -92,8 +125,8 @@ def launch(command, session):
         executable = shutil.which(executable)
         if not executable:
             raise ValueError(f"{agent}.exe is required on Windows; pass its full path if needed")
-        return subprocess.call([executable, *options, *command[1:]], env=env)
-    os.execvpe(executable, [executable, *options, *command[1:]], env)
+        return subprocess.call([executable, *options, *arguments], env=env)
+    os.execvpe(executable, [executable, *options, *arguments], env)
 
 
 def main():

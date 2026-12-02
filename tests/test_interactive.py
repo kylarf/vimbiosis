@@ -22,6 +22,42 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipIf(os.name == "nt", "requires Unix PTY support")
 class InteractiveTests(unittest.TestCase):
+    def test_vbio_passes_session_overrides_directly_to_agents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            true = shutil.which("true")
+            for agent in ("codex", "claude"):
+                (folder / agent).symlink_to(true)
+            (folder / "settings.json").write_text('{"model":"sonnet","enabledPlugins":{"other@m":false}}')
+            output = folder / "argv.json"
+            env = dict(os.environ, HOME=tmp, PATH=tmp + os.pathsep + os.environ["PATH"],
+                       VBIO_TEST_ROOT=str(ROOT), VBIO_TEST_ARGV=str(output))
+            for agent, options in (("codex", ""), ("claude", " --settings settings.json")):
+                with self.subTest(agent=agent):
+                    result = subprocess.run(
+                        ["vim", "-Nu", "NONE", "-i", "NONE", "-n", "-es", "-V1",
+                         "-c", "execute 'set rtp^=' . fnameescape($VBIO_TEST_ROOT)",
+                         "-c", "runtime plugin/vimbiosis.vim",
+                         "-c", f"Vbio {agent}{options}",
+                         "-c", "call writefile([json_encode(job_info(term_getjob(bufnr('%'))).cmd)], $VBIO_TEST_ARGV)",
+                         "-c", "qa!"],
+                        cwd=tmp, env=env, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    argv = json.loads(output.read_text())
+                    self.assertEqual(argv[0], agent)
+                    plugin = "vimbiosis-hooks@vimbiosis-local"
+                    if agent == "codex":
+                        self.assertIn(f"plugins.{plugin}.enabled=true", argv)
+                        self.assertIn("--no-daemon", argv)
+                    else:
+                        self.assertEqual(argv.count("--settings"), 1)
+                        settings = json.loads(argv[argv.index("--settings") + 1])
+                        self.assertEqual(settings, {
+                            "model": "sonnet",
+                            "enabledPlugins": {"other@m": False, plugin: True},
+                        })
+
     def test_quitting_vim_removes_attached_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

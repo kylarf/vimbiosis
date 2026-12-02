@@ -27,6 +27,10 @@ With Codex CLI 0.172.0 or newer, run this from the Vimbiosis checkout root.
 codex plugin marketplace add "$PWD/codex" && codex plugin add vimbiosis-hooks@vimbiosis-local
 ```
 
+**IMPORTANT:** In `~/.codex/config.toml`, change `enabled = true` to
+`enabled = false` under `[plugins."vimbiosis-hooks@vimbiosis-local"]`.
+Vimbiosis enables the plugin for each attached session.
+
 Start Codex with `:Vbio codex`, then review and trust the plugin hooks in
 `/hooks`. See the [Codex setup guide](codex/INSTALL.md) for more details.
 

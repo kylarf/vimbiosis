@@ -61,6 +61,26 @@ class LauncherTests(unittest.TestCase):
                 if agent == "codex":
                     self.assertIn("--no-daemon", argv)
                     self.assertIn('mcp_servers.vimbiosis.url="http://127.0.0.1:123/mcp"', argv)
+                    self.assertIn("plugins.vimbiosis-hooks@vimbiosis-local.enabled=true", argv)
                 else:
                     config = json.loads(argv[2])["mcpServers"]["vimbiosis"]
                     self.assertEqual(config["url"], "http://127.0.0.1:123/mcp")
+                    settings = json.loads(argv[argv.index("--settings") + 1])
+                    self.assertIs(settings["enabledPlugins"][launcher.PLUGIN_ID], True)
+
+    def test_claude_settings_merge(self):
+        original = {"model": "sonnet", "enabledPlugins": {launcher.PLUGIN_ID: False, "other@m": False}}
+        inline = json.dumps(original)
+        with tempfile.TemporaryDirectory() as temp:
+            settings_file = Path(temp) / "my settings.json"
+            settings_file.write_text(inline, encoding="utf-8")
+            for option in (["--settings", inline], ["--settings=" + str(settings_file)]):
+                settings, forwarded = launcher.claude_settings([*option, "--", "--settings"])
+                self.assertEqual(forwarded, ["--", "--settings"])
+                expected = {**original, "enabledPlugins": {launcher.PLUGIN_ID: True, "other@m": False}}
+                self.assertEqual(json.loads(settings), expected)
+            self.assertEqual(json.loads(settings_file.read_text(encoding="utf-8")), original)
+
+    def test_claude_settings_reject_invalid_plugin_map(self):
+        with self.assertRaisesRegex(ValueError, "JSON objects"):
+            launcher.claude_settings(['--settings={"enabledPlugins":false}'])

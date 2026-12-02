@@ -35,7 +35,6 @@ agent or displaying the session ID. The bridge exits when Vim closes its
 input channel, and Vim clears the session when the bridge exits or detaches.
 
 On Windows, run Vim from Git Bash with python3 and the agent commands on PATH.
-After upgrading from the raw TCP bridge, restart Vim and the attached agent.
 
 MCP                                                     *vimbiosis-mcp*
 
